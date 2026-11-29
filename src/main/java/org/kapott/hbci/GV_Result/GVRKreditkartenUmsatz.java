@@ -25,7 +25,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Properties;
@@ -39,10 +38,19 @@ import org.kapott.hbci.tools.StringUtil;
  * Die Buchungen werden zugleich als normale {@link GVRKUms.UmsLine}
  * bereitgestellt, damit Anwendungen ihre bestehende Umsatzverarbeitung
  * wiederverwenden koennen.
+ *
+ * Wie bei normalen Konten wird zwischen gebuchten Umsaetzen
+ * ({@link #getFlatData()}) und Vormerkbuchungen
+ * ({@link #getFlatDataUnbooked()}) unterschieden. Als gebucht gilt ein
+ * Umsatz nur, wenn die Bank ihn ausdruecklich als abgeschlossen
+ * kennzeichnet (Feld "finalized" mit dem Wert "J"). Fehlt das Kennzeichen
+ * oder hat es einen anderen Wert, wird der Umsatz als Vormerkbuchung
+ * geliefert, da sich Betrag und Text bis zur Abrechnung noch aendern koennen.
  */
 public class GVRKreditkartenUmsatz extends GVRKUms
 {
     private final List<UmsLine> booked = new ArrayList<UmsLine>();
+    private final List<UmsLine> unbooked = new ArrayList<UmsLine>();
 
     /**
      * Fuegt einen von HBCI4Java dekodierten DIKKU-Umsatz hinzu.
@@ -67,7 +75,12 @@ public class GVRKreditkartenUmsatz extends GVRKUms
         String purpose = StringUtil.joinDescription(data.getProperty(header + ".purpose"),
                                                     data.getProperty(header + ".location"));
         line.addUsage(purpose != null ? purpose : "-");
-        booked.add(line);
+
+        // Nur ausdruecklich als abgeschlossen gekennzeichnete Umsaetze gelten als gebucht.
+        if ("J".equalsIgnoreCase(StringUtil.normalize(data.getProperty(header + ".finalized"))))
+            booked.add(line);
+        else
+            unbooked.add(line);
     }
 
     /**
@@ -85,7 +98,7 @@ public class GVRKreditkartenUmsatz extends GVRKUms
     @Override
     public List<UmsLine> getFlatDataUnbooked()
     {
-        return Collections.emptyList();
+        return new ArrayList<UmsLine>(unbooked);
     }
 
     private static Date parseDate(String value, String label)
